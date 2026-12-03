@@ -1,0 +1,97 @@
+services:
+  prometheus:
+    image: quay.io/prometheus/prometheus:v2.53.0
+    platform: linux/arm64/v8
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts:/etc/prometheus/alerts:ro
+      - prometheus_data:/prometheus
+    networks:
+      - monitoring_net
+      - app_net
+      - mattermost_network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    platform: linux/arm64/v8
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks:
+      - monitoring_net
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor-arm64:v0.51.0
+    platform: linux/arm64/v8
+    container_name: cadvisor
+    ports:
+      - "9101:8080" # Порт 9101 на Mac, чтобы не конфликтовать с node_exporter
+    volumes:
+      - /:/rootfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    command:
+      - "--docker_only=true"
+    privileged: true
+    networks:
+      - monitoring_net
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:latest
+    platform: linux/arm64/v8
+    container_name: postgres-exporter
+    environment:
+      DATA_SOURCE_NAME: "postgresql://exporter:${PG_EXPORTER_PASSWORD}@docker-practice-db-1:5432/appdb?sslmode=disable"
+    networks:
+      - monitoring_net
+      - app_net
+    restart: unless-stopped
+
+  webhook-proxy:
+    image: python:3.11-alpine
+    container_name: webhook-proxy
+    command: python /app/proxy.py
+    volumes:
+      - ./proxy.py:/app/proxy.py
+    ports:
+      - "5001:5001"
+    environment:
+      - PYTHONUNBUFFERED=1  
+    networks:
+      - monitoring_net
+      - mattermost_network # чтобы точно был доступ к Mattermost
+    restart: unless-stopped
+
+networks:
+  monitoring_net:
+    driver: bridge
+  app_net:
+    external: true
+    name: docker-practice_app_net
+  mattermost_network:
+    external: true
+    name: mattermost-migration_mattermost_network
+
+volumes:
+  prometheus_data:
+  grafana_data:
