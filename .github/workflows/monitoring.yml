@@ -68,11 +68,14 @@ jobs:
             sleep 3
           done
 
-          # Запрашиваем список дашбордов (ВАЖНО: URL в кавычках!)
-          echo "Fetching dashboards list..."
+          # Принудительно сбрасываем пароль админа на 'admin', чтобы CI мог залогиниться
+          echo "Resetting admin password for CI..."
+          docker exec grafana grafana-cli admin reset-admin-password admin
+          sleep 2 # даем секунду на применение
+
+          # Запрашиваем список дашбордов (теперь пароль точно admin)
           RESPONSE=$(curl -s -u admin:admin "http://localhost:3000/api/search?type=dash-db")
           
-          # Проверяем, что вернулся массив, и считаем элементы
           COUNT=$(echo "$RESPONSE" | jq 'if type=="array" then length else 0 end' 2>/dev/null || echo "0")
           echo "✅ Grafana is healthy, ${COUNT} dashboards available"
           
