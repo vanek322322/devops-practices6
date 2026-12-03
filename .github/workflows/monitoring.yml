@@ -58,7 +58,16 @@ jobs:
       - name: Verify Grafana is serving dashboards
         run: |
           set -euo pipefail
-          curl -sf http://localhost:3000/api/health > /dev/null
-          COUNT=$(curl -sf http://localhost:3000/api/search?type=dash-db | jq 'length')
+          
+          # Ждем, пока Grafana полностью запустится (до 30 секунд)
+          for i in $(seq 1 10); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then
+              break
+            fi
+            sleep 3
+          done
+
+          # Запрашиваем список дашбордов (добавили логин/пароль -u admin:admin)
+          COUNT=$(curl -sf -u admin:admin http://localhost:3000/api/search?type=dash-db | jq 'length')
           echo "✅ Grafana is healthy, ${COUNT} dashboards available"
           [ "$COUNT" -ge 3 ] || { echo "❌ Expected at least 3 dashboards"; exit 1; }
