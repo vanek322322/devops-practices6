@@ -17,11 +17,11 @@ jobs:
         run: |
           set -euo pipefail
           cd monitoring
-          docker run --rm \
+          docker run --rm --entrypoint promtool \
             -v "$PWD/prometheus/prometheus.yml":/etc/prometheus/prometheus.yml:ro \
             -v "$PWD/prometheus/alerts":/etc/prometheus/alerts:ro \
             quay.io/prometheus/prometheus:v2.53.0 \
-            promtool check config /etc/prometheus/prometheus.yml
+            check config /etc/prometheus/prometheus.yml
           echo "✅ prometheus.yml + alert rules are valid"
 
       - name: Validate Prometheus alert rules (promtool)
@@ -29,10 +29,10 @@ jobs:
           set -euo pipefail
           cd monitoring
           for f in prometheus/alerts/*.yml; do
-            docker run --rm \
+            docker run --rm --entrypoint promtool \
               -v "$PWD/prometheus/alerts":/rules:ro \
               quay.io/prometheus/prometheus:v2.53.0 \
-              promtool check rules /rules/$(basename "$f")
+              check rules /rules/$(basename "$f")
           done
           echo "✅ All alert rule files are valid"
 
