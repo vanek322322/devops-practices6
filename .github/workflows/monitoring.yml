@@ -61,13 +61,22 @@ jobs:
           
           # Ждем, пока Grafana полностью запустится (до 30 секунд)
           for i in $(seq 1 10); do
-            if curl -sf http://localhost:3000/api/health > /dev/null; then
+            if curl -s http://localhost:3000/api/health | grep -q "database.*ok"; then
+              echo "Grafana API is up."
               break
             fi
             sleep 3
           done
 
-          # Запрашиваем список дашбордов (добавили логин/пароль -u admin:admin)
-          COUNT=$(curl -sf -u admin:admin http://localhost:3000/api/search?type=dash-db | jq 'length')
+          # Запрашиваем список дашбордов (ВАЖНО: URL в кавычках!)
+          echo "Fetching dashboards list..."
+          RESPONSE=$(curl -s -u admin:admin "http://localhost:3000/api/search?type=dash-db")
+          
+          # Проверяем, что вернулся массив, и считаем элементы
+          COUNT=$(echo "$RESPONSE" | jq 'if type=="array" then length else 0 end' 2>/dev/null || echo "0")
           echo "✅ Grafana is healthy, ${COUNT} dashboards available"
-          [ "$COUNT" -ge 3 ] || { echo "❌ Expected at least 3 dashboards"; exit 1; }
+          
+          if [ "$COUNT" -lt 3 ]; then 
+            echo "❌ Expected at least 3 dashboards. Grafana response: $RESPONSE"
+            exit 1
+          fi
